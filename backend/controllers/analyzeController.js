@@ -2,6 +2,7 @@
 const { buildSystemPrompt } = require('../services/promptBuilder');
 const { generateAnalysis } = require('../services/ollamaService');
 const { parseLLMResponse } = require('../utils/jsonParser');
+const { AnalysisSchema } = require('../validations/analysisSchema'); // <-- 1. Import Zod Schema
 
 const analyzeTranscript = async (req, res) => {
   const { transcript } = req.body;
@@ -15,37 +16,26 @@ const analyzeTranscript = async (req, res) => {
     const prompt = buildSystemPrompt(transcript);
 
     console.log("2. Calling Ollama...");
-    // You can switch this to 'mistral' if your machine handles it better
     const rawResponse = await generateAnalysis(prompt, 'llama3.2'); 
 
-    console.log("3. Parsing response...");
+    console.log("3. Parsing raw JSON...");
     const parsedData = parseLLMResponse(rawResponse);
 
-    // --- THE SANITIZER (Challenge 2 Fix) ---
-    console.log("Sanitizing data structure...");
-    
-    // 1. Ensure the followUpQuestions array exists
-    if (!Array.isArray(parsedData.followUpQuestions)) {
-      parsedData.followUpQuestions = [];
-    }
+    // --- NEW ZOD VALIDATOR ---
+    console.log("4. Validating and sanitizing with Zod...");
+    // .parse() strips out any hallucinated extra keys and fills in missing defaults
+    const validatedData = AnalysisSchema.parse(parsedData); 
+    // -------------------------
 
-    // 2. Loop through and guarantee the keys exist to prevent frontend crashes
-    parsedData.followUpQuestions = parsedData.followUpQuestions.map(q => {
-      return {
-        question: q.question || "Could you provide more details about this area?",
-        targetGap: q.targetGap || "General",
-        lookingFor: q.lookingFor || "More context needed from supervisor."
-      };
-    });
-    // ---------------------------------------
-
-    console.log("4. Success! Sending to frontend.");
-    res.status(200).json(parsedData);
+    console.log("5. Success! Sending validated data to frontend.");
+    res.status(200).json(validatedData);
 
   } catch (error) {
     console.error("Analysis Controller Error:", error.message);
+    
+    // If Zod catches a massive formatting error, it throws here safely.
     res.status(500).json({ 
-      error: "Analysis failed.", 
+      error: "Analysis failed or AI returned unreadable format.", 
       details: error.message 
     });
   }

@@ -1,27 +1,42 @@
 // frontend/src/App.jsx
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import TranscriptInput from './components/TranscriptInput';
 import ScoreCard from './components/ScoreCard';
 import EvidenceList from './components/EvidenceList';
 import KPIMapping from './components/KPIMapping';
 import GapAnalysis from './components/GapAnalysis';
-import { analyzeTranscript } from './api/apiClient'; // <-- Import the API client
+import { analyzeTranscript } from './api/apiClient';
 
 function App() {
   const [transcript, setTranscript] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+  
+  // NEW: Editing State
+  const [isEditing, setIsEditing] = useState(false);
+  
+  const textareaRef = useRef(null);
+
+  const handleQuoteClick = (quote) => {
+    if (!textareaRef.current || !transcript) return;
+    const startIndex = transcript.indexOf(quote);
+    if (startIndex !== -1) {
+      const endIndex = startIndex + quote.length;
+      textareaRef.current.focus();
+      textareaRef.current.setSelectionRange(startIndex, endIndex);
+      textareaRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
 
   const runAnalysis = async () => {
     if (!transcript.trim()) return;
-    
     setLoading(true);
     setError('');
     setResult(null);
+    setIsEditing(false); // Reset edit mode on new run
 
     try {
-      // Call the external API client instead of fetching directly
       const data = await analyzeTranscript(transcript);
       setResult(data);
     } catch (err) {
@@ -31,9 +46,21 @@ function App() {
     }
   };
 
+  // NEW: PDF Export Logic
+  // NEW: Native PDF Export Logic
+  const handleExportPDF = () => {
+    // Disable edit mode before printing so the inputs turn back into text
+    setIsEditing(false); 
+    
+    // Wait a millisecond for React to update the DOM, then trigger print
+    setTimeout(() => {
+      window.print();
+    }, 100); 
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-6 md:p-10 font-sans text-slate-800">
-      {/* Decorative background elements */}
+      {/* ... keeping your existing decorative backgrounds ... */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none opacity-10">
         <div className="absolute top-10 right-10 w-96 h-96 bg-blue-500 rounded-full blur-3xl"></div>
         <div className="absolute bottom-10 left-10 w-96 h-96 bg-indigo-500 rounded-full blur-3xl"></div>
@@ -41,7 +68,7 @@ function App() {
       
       <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 relative z-10">
         
-        {/* LEFT COLUMN: Input (Takes up 5 cols) */}
+        {/* LEFT COLUMN */}
         <div className="lg:col-span-5 h-[85vh] flex flex-col">
           <TranscriptInput 
             transcript={transcript}
@@ -49,47 +76,61 @@ function App() {
             runAnalysis={runAnalysis}
             loading={loading}
             error={error}
+            textareaRef={textareaRef}
           />
         </div>
 
-        {/* RIGHT COLUMN: Output (Takes up 7 cols) */}
+        {/* RIGHT COLUMN */}
         <div className="lg:col-span-7 bg-white/95 backdrop-blur p-8 rounded-2xl shadow-2xl border border-white/20 overflow-y-auto h-[85vh]">
-          {!result && !loading && (
-            <div className="h-full flex flex-col items-center justify-center text-slate-400 space-y-6">
-              <div className="p-4 bg-gradient-to-br from-slate-100 to-slate-50 rounded-2xl shadow-lg">
-                <svg className="w-16 h-16 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
-              </div>
-              <div className="text-center">
-                <p className="text-xl font-semibold text-slate-500">Awaiting transcript analysis...</p>
-                <p className="text-sm text-slate-400 mt-2">Paste a transcript to get started</p>
-              </div>
-            </div>
+          {!result && !loading && ( /* ... existing placeholder ... */ 
+             <div className="h-full flex flex-col items-center justify-center text-slate-400 space-y-6">
+               <p>Awaiting transcript analysis...</p>
+             </div>
           )}
-
-          {loading && (
-            <div className="h-full flex flex-col items-center justify-center text-blue-600 space-y-6">
-              <div className="flex items-center justify-center">
-                <div className="w-16 h-16 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin shadow-lg"></div>
-              </div>
-              <div className="text-center">
-                <p className="font-semibold text-lg text-slate-700">Ollama is analyzing the transcript...</p>
-                <p className="text-sm text-slate-500 mt-2">This may take a moment</p>
-              </div>
-            </div>
+          {loading && ( /* ... existing loader ... */ 
+             <div className="h-full flex items-center justify-center">Loading...</div> 
           )}
 
           {result && (
-            <div className="space-y-10 animate-fade-in">
-              <ScoreCard score={result.score} />
-              <EvidenceList evidence={result.evidence} />
-              <KPIMapping kpis={result.kpiMapping} />
-              <GapAnalysis gaps={result.gaps} questions={result.followUpQuestions} />
+            <div className="animate-fade-in">
+              {/* NEW: Toolbar */}
+              <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-200 no-print">
+                <h2 className="text-xl font-bold text-slate-800">Analysis Dashboard</h2>
+                <div className="flex gap-3">
+                  <button 
+                    onClick={() => setIsEditing(!isEditing)}
+                    className={`px-4 py-2 rounded font-semibold text-sm transition-colors ${isEditing ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
+                  >
+                    {isEditing ? 'Done Editing' : 'Edit Draft'}
+                  </button>
+                  <button 
+                    onClick={handleExportPDF}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded font-semibold text-sm shadow-sm"
+                  >
+                    Export to PDF
+                  </button>
+                </div>
+              </div>
+
+              {/* REPORT CONTAINER: Everything inside here gets printed */}
+              <div id="report-container" className="space-y-10 bg-white p-2">
+                <ScoreCard 
+                  score={result.score} 
+                  isEditing={isEditing} 
+                  updateScore={(newScore) => setResult({...result, score: newScore})} 
+                />
+                <EvidenceList 
+                  evidence={result.evidence} 
+                  onQuoteClick={handleQuoteClick} 
+                  isEditing={isEditing}
+                  updateEvidence={(newEv) => setResult({...result, evidence: newEv})}
+                />
+                <KPIMapping kpis={result.kpiMapping} />
+                <GapAnalysis gaps={result.gaps} questions={result.followUpQuestions} />
+              </div>
             </div>
           )}
         </div>
-
       </div>
     </div>
   );

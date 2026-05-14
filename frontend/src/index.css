@@ -1,1 +1,51 @@
 @import "tailwindcss";
+
+/* --- THE PERFECT PDF PRINT SETTINGS --- */
+@media print {
+  /* 1. Force the browser to print background colors and badges */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* 2. Kill all scrollbars and fixed heights so the page can grow infinitely */
+  html, body, #root, .overflow-y-auto {
+    height: auto !important;
+    overflow: visible !important;
+    background: white !important;
+  }
+
+  /* 3. Hide the left column, background blobs, and action buttons */
+  .lg\:col-span-5, 
+  .fixed.inset-0, 
+  .no-print {
+    display: none !important;
+  }
+
+  /* 4. Force the right column to take up 100% of the printable page */
+  .lg\:col-span-7 {
+    grid-column: span 12 / span 12 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: white !important;
+  }
+
+  /* 5. THE MAGIC FIX: Prevent cards and sections from being sliced in half across pages */
+  section, 
+  .bg-slate-50, 
+  .border,
+  li {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  /* 6. Clean up the report container margins */
+  #report-container {
+    position: relative !important;
+    padding: 0 !important;
+    margin-top: 0 !important;
+  }
+}
